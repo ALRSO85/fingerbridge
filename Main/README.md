@@ -61,6 +61,8 @@ public interface IFingerprintService : IDisposable
 
 ## Cadastro de biometria
 
+O exemplo abaixo usa apenas o provider `Mock` e não recomenda persistência de biometria real.
+
 ```csharp
 using FingerBridge;
 using FingerBridge.Providers.Mock;
@@ -86,12 +88,15 @@ using (var service = registry.Create(options.ProviderKey, options, Synchronizati
         string templateFormat = result.TemplateFormat;
         int quality = result.Quality;
 
-        // Gravar no banco associado ao usuário.
+        // Para biometria real, só persistir após aprovação documentada de
+        // finalidade, hipótese legal, necessidade, controles e retenção.
     }
 }
 ```
 
 ## Validação 1:1
+
+Este fluxo pressupõe que a coleta e persistência do template tenham sido previamente aprovadas e protegidas pela aplicação consumidora.
 
 ```csharp
 var templateDoBanco = registro.Template;
@@ -123,7 +128,9 @@ using (var service = registry.Create(options.ProviderKey, options, Synchronizati
 3. Compile a solução em `.NET Framework 4.8`. Para testes com SDK real, prefira plataforma `x86`. Por padrão, somente `Abstractions`, `Mock` e `WinFormsTester` entram no build da solução.
 4. Execute o WinForms.
 5. Selecione o provider `Mock`.
-6. Teste cadastrar, salvar template, carregar template e validar.
+6. Teste cadastrar e validar com o provider `Mock`, selecionado primeiro por padrão.
+
+O tester não exibe nem armazena a imagem capturada e não exibe Base64. A exportação usa DPAPI `CurrentUser` e exige confirmação. Qualquer processo sob a mesma conta Windows pode descriptografar o arquivo; não o compartilhe nem o use como backup. Prefira o provider `Mock` e exporte apenas se estritamente necessário.
 
 ## Futronic FS80H
 
@@ -197,13 +204,15 @@ src/FingerBridge.Providers.NitgenHamsterDx/FingerBridge.Providers.NitgenHamsterD
 
 ## Banco de dados
 
-O script sugerido está em:
+O script de referência está em:
 
 ```text
 sql/UserBiometricTemplates.sql
 ```
 
-Grave sempre junto com o template:
+Somente persista templates após documentar finalidade, necessidade e hipótese legal aplicável ao dado sensível, prazo e evento de eliminação, controles de acesso, criptografia e responsabilidade por cópias e backups. O script é ilustrativo; não constitui recomendação para coletar biometria.
+
+Se a persistência for aprovada, mantenha estes metadados junto com o template:
 
 - `ProviderKey`
 - `DeviceModel`
@@ -228,7 +237,7 @@ Resumo:
 3. Implementar `IFingerprintService`.
 4. Implementar `IBiometricServiceFactory`.
 5. Adicionar o provider ao loader ou copiar o plugin para a pasta do executável.
-6. Persistir `ProviderKey` e `TemplateFormat` no banco.
+6. Se a persistência estiver aprovada, salvar `ProviderKey` e `TemplateFormat` junto com o template protegido.
 
 ## Segurança
 
@@ -237,8 +246,11 @@ Biometria é dado sensível.
 Recomendações mínimas:
 
 - Não salvar imagem da digital.
+- Usar o provider `Mock` por padrão em desenvolvimento e testes; evitar dados biométricos reais quando dados sintéticos bastarem.
+- Não exibir nem registrar Base64; mantenha templates binários apenas durante o tempo necessário.
 - Não logar template nem Base64.
-- Criptografar o campo `Template` no banco ou na aplicação.
+- Criptografar em trânsito e em repouso, com gestão separada das chaves e acesso por função.
+- Definir retenção e eliminação verificável de ativos, revogados, arquivos exportados, réplicas e backups. `RevokedAt` sozinho não apaga um template.
 - Auditar cadastro, revogação e validações administrativas.
 - Controlar permissão para cadastrar e revogar biometria.
 - Não versionar SDKs, DLLs, instaladores, seriais ou licenças de fornecedores.

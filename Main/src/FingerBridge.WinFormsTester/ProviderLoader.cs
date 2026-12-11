@@ -21,7 +21,8 @@ namespace FingerBridge.WinFormsTester
             return providers
                 .GroupBy(x => x.Factory == null ? x.DisplayName : x.Factory.ProviderKey, StringComparer.OrdinalIgnoreCase)
                 .Select(x => x.First())
-                .OrderBy(x => x.DisplayName)
+                .OrderBy(x => x.Factory != null && x.Factory.ProviderKey == BiometricProviderKeys.Mock ? 0 : 1)
+                .ThenBy(x => x.DisplayName)
                 .ToList();
         }
 

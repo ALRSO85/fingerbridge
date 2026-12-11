@@ -23,11 +23,11 @@ Cada leitor físico fica isolado em um provider separado.
 2. A aplicação cria o serviço pelo `BiometricProviderRegistry`.
 3. O serviço executa `EnrollAsync`.
 4. O resultado devolve `Template`, `ProviderKey`, `DeviceModel`, `TemplateFormat` e `Quality`.
-5. A aplicação grava esses dados no banco.
+5. Antes de persistir qualquer template, a aplicação deve validar necessidade, finalidade e hipótese legal para dado sensível, retenção, criptografia e controles de acesso. A biblioteca não implementa esses controles.
 
 ## Fluxo de validação 1:1
 
-1. A aplicação carrega do banco o template ativo do usuário.
+1. Se a persistência tiver sido aprovada e protegida, a aplicação carrega o template ativo do usuário.
 2. A aplicação lê o `ProviderKey` gravado junto com o template.
 3. A aplicação cria o provider correspondente.
 4. O serviço executa `VerifyAsync(templateDoBanco)`.

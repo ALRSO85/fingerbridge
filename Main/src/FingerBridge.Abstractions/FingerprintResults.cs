@@ -13,14 +13,14 @@ namespace FingerBridge
             ProviderKey = string.IsNullOrWhiteSpace(providerKey) ? BiometricProviderKeys.Mock : providerKey;
             DeviceModel = deviceModel ?? string.Empty;
             TemplateFormat = string.IsNullOrWhiteSpace(templateFormat) ? FingerprintTemplateFormats.ProviderNative : templateFormat;
-            Base64 = Convert.ToBase64String(data);
         }
 
         public byte[] Data { get; private set; }
         public string ProviderKey { get; private set; }
         public string DeviceModel { get; private set; }
         public string TemplateFormat { get; private set; }
-        public string Base64 { get; private set; }
+        [Obsolete("Keep biometric templates in binary form. Convert to Base64 only for an explicitly approved, controlled export.")]
+        public string Base64 { get { return Convert.ToBase64String(Data); } }
 
         private static byte[] Copy(byte[] source)
         {
@@ -38,7 +38,8 @@ namespace FingerBridge
 
         public bool Success { get; private set; }
         public byte[] Template { get; private set; }
-        public string TemplateBase64 { get; private set; }
+        [Obsolete("Keep biometric templates in binary form. Convert to Base64 only for an explicitly approved, controlled export.")]
+        public string TemplateBase64 { get { return TemplateInfo == null ? null : Convert.ToBase64String(TemplateInfo.Data); } }
         public FingerprintTemplate TemplateInfo { get; private set; }
         public string ProviderKey { get; private set; }
         public string DeviceModel { get; private set; }
@@ -62,7 +63,6 @@ namespace FingerBridge
             {
                 Success = true,
                 Template = Copy(template),
-                TemplateBase64 = info.Base64,
                 TemplateInfo = info,
                 ProviderKey = info.ProviderKey,
                 DeviceModel = info.DeviceModel,

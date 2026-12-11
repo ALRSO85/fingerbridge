@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -11,13 +12,13 @@ namespace FingerBridge.WinFormsTester
 {
     public sealed class MainForm : Form
     {
+        private static readonly byte[] ProtectedTemplateFileHeader = Encoding.ASCII.GetBytes("FingerBridge.ProtectedTemplate.v1");
+        private static readonly byte[] TemplateProtectionEntropy = Encoding.ASCII.GetBytes("FingerBridge.WinFormsTester.v1");
+
         private ComboBox _providerComboBox;
         private Label _providerHintLabel;
         private Label _statusLabel;
-        private PictureBox _fingerprintPictureBox;
-        private TextBox _userTextBox;
         private TextBox _templatePathTextBox;
-        private TextBox _base64TextBox;
         private TextBox _logTextBox;
         private Label _qualityLabel;
         private Label _templateSizeLabel;
@@ -33,7 +34,6 @@ namespace FingerBridge.WinFormsTester
         private Button _loadButton;
         private Button _cancelButton;
         private Button _clearButton;
-        private Button _copyBase64Button;
         private Button _refreshProvidersButton;
 
         private IFingerprintService _fingerprintService;
@@ -49,6 +49,7 @@ namespace FingerBridge.WinFormsTester
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            ClearCurrentTemplate();
             DisposeCurrentService();
             base.OnFormClosing(e);
         }
@@ -82,9 +83,7 @@ namespace FingerBridge.WinFormsTester
             var panel = new TableLayoutPanel();
             panel.Dock = DockStyle.Fill;
             panel.ColumnCount = 1;
-            panel.RowCount = 11;
-            panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            panel.RowCount = 8;
             panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -93,7 +92,6 @@ namespace FingerBridge.WinFormsTester
             panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-            panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
             var title = new Label();
             title.Text = "Teste de biometria";
@@ -139,45 +137,34 @@ namespace FingerBridge.WinFormsTester
             providerPanel.Controls.Add(_providerHintLabel, 0, 2);
             panel.Controls.Add(providerPanel, 0, 1);
 
-            var userLabel = new Label();
-            userLabel.Text = "Usuario / referencia para teste";
-            userLabel.AutoSize = true;
-            panel.Controls.Add(userLabel, 0, 2);
-
-            _userTextBox = new TextBox();
-            _userTextBox.Dock = DockStyle.Top;
-            _userTextBox.Text = "usuario.teste";
-            _userTextBox.Margin = new Padding(0, 0, 0, 10);
-            panel.Controls.Add(_userTextBox, 0, 3);
-
             var optionsGroup = CreateOptionsGroup();
             optionsGroup.Margin = new Padding(0, 0, 0, 10);
-            panel.Controls.Add(optionsGroup, 0, 4);
+            panel.Controls.Add(optionsGroup, 0, 2);
 
             var actionsGroup = CreateActionsGroup();
             actionsGroup.Margin = new Padding(0, 0, 0, 10);
-            panel.Controls.Add(actionsGroup, 0, 5);
+            panel.Controls.Add(actionsGroup, 0, 3);
 
             var templateLabel = new Label();
             templateLabel.Text = "Arquivo de template para teste";
             templateLabel.AutoSize = true;
-            panel.Controls.Add(templateLabel, 0, 6);
+            panel.Controls.Add(templateLabel, 0, 4);
 
             _templatePathTextBox = new TextBox();
             _templatePathTextBox.Dock = DockStyle.Top;
             _templatePathTextBox.ReadOnly = true;
             _templatePathTextBox.Margin = new Padding(0, 0, 0, 8);
-            panel.Controls.Add(_templatePathTextBox, 0, 7);
+            panel.Controls.Add(_templatePathTextBox, 0, 5);
 
             var infoGroup = CreateInfoGroup();
-            panel.Controls.Add(infoGroup, 0, 8);
+            panel.Controls.Add(infoGroup, 0, 6);
 
             var help = new Label();
-            help.Text = "Fluxo recomendado:\r\n1. Cadastrar digital\r\n2. Salvar template ou copiar Base64\r\n3. Carregar template\r\n4. Validar digital\r\n\r\nNo banco, armazene o template como VARBINARY(MAX) associado ao usuario. Evite salvar a imagem da digital.";
+            help.Text = "Fluxo de teste:\r\n1. Use o provider Mock para testes sem biometria real.\r\n2. Selecione um leitor somente quando necessário.\r\n3. Cadastre ou carregue um template para validar.\r\n\r\nTemplates biométricos são dados pessoais sensíveis. Não use dados reais em testes. Não grave templates em logs nem em banco sem avaliação jurídica, controles de acesso, criptografia, retenção e descarte. Exportações do tester são protegidas para a conta Windows atual.";
             help.Dock = DockStyle.Fill;
             help.ForeColor = SystemColors.GrayText;
             help.Margin = new Padding(0, 10, 0, 0);
-            panel.Controls.Add(help, 0, 9);
+            panel.Controls.Add(help, 0, 7);
 
             return panel;
         }
@@ -302,7 +289,7 @@ namespace FingerBridge.WinFormsTester
             var table = new TableLayoutPanel();
             table.Dock = DockStyle.Fill;
             table.ColumnCount = 1;
-            table.RowCount = 3;
+            table.RowCount = 2;
             table.Padding = new Padding(8);
             group.Controls.Add(table);
 
@@ -316,12 +303,6 @@ namespace FingerBridge.WinFormsTester
             _templateSizeLabel.AutoSize = true;
             table.Controls.Add(_templateSizeLabel, 0, 1);
 
-            _copyBase64Button = new Button();
-            _copyBase64Button.Text = "Copiar Base64 para banco/log";
-            _copyBase64Button.Dock = DockStyle.Top;
-            _copyBase64Button.Click += CopyBase64Button_Click;
-            table.Controls.Add(_copyBase64Button, 0, 2);
-
             return group;
         }
 
@@ -330,13 +311,11 @@ namespace FingerBridge.WinFormsTester
             var panel = new TableLayoutPanel();
             panel.Dock = DockStyle.Fill;
             panel.ColumnCount = 1;
-            panel.RowCount = 6;
+            panel.RowCount = 4;
             panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            panel.RowStyles.Add(new RowStyle(SizeType.Percent, 42F));
             panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            panel.RowStyles.Add(new RowStyle(SizeType.Percent, 28F));
             panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            panel.RowStyles.Add(new RowStyle(SizeType.Percent, 30F));
+            panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             panel.Padding = new Padding(12, 0, 0, 0);
 
             _statusLabel = new Label();
@@ -346,38 +325,25 @@ namespace FingerBridge.WinFormsTester
             _statusLabel.Margin = new Padding(0, 0, 0, 8);
             panel.Controls.Add(_statusLabel, 0, 0);
 
-            _fingerprintPictureBox = new PictureBox();
-            _fingerprintPictureBox.Dock = DockStyle.Fill;
-            _fingerprintPictureBox.BackColor = Color.White;
-            _fingerprintPictureBox.BorderStyle = BorderStyle.FixedSingle;
-            _fingerprintPictureBox.SizeMode = PictureBoxSizeMode.Zoom;
-            panel.Controls.Add(_fingerprintPictureBox, 0, 1);
-
-            var base64Label = new Label();
-            base64Label.Text = "Template em Base64";
-            base64Label.AutoSize = true;
-            base64Label.Margin = new Padding(0, 10, 0, 4);
-            panel.Controls.Add(base64Label, 0, 2);
-
-            _base64TextBox = new TextBox();
-            _base64TextBox.Multiline = true;
-            _base64TextBox.ScrollBars = ScrollBars.Vertical;
-            _base64TextBox.Dock = DockStyle.Fill;
-            _base64TextBox.ReadOnly = true;
-            panel.Controls.Add(_base64TextBox, 0, 3);
+            var imageNotice = new Label();
+            imageNotice.Text = "Imagem da digital não é exibida nem armazenada pelo tester.";
+            imageNotice.AutoSize = true;
+            imageNotice.ForeColor = SystemColors.GrayText;
+            imageNotice.Margin = new Padding(0, 4, 0, 8);
+            panel.Controls.Add(imageNotice, 0, 1);
 
             var logLabel = new Label();
             logLabel.Text = "Log";
             logLabel.AutoSize = true;
             logLabel.Margin = new Padding(0, 10, 0, 4);
-            panel.Controls.Add(logLabel, 0, 4);
+            panel.Controls.Add(logLabel, 0, 2);
 
             _logTextBox = new TextBox();
             _logTextBox.Multiline = true;
             _logTextBox.ScrollBars = ScrollBars.Vertical;
             _logTextBox.Dock = DockStyle.Fill;
             _logTextBox.ReadOnly = true;
-            panel.Controls.Add(_logTextBox, 0, 5);
+            panel.Controls.Add(_logTextBox, 0, 3);
 
             return panel;
         }
@@ -468,9 +434,14 @@ namespace FingerBridge.WinFormsTester
                 var result = await _fingerprintService.EnrollAsync(token);
                 if (result.Success)
                 {
+                    var templateSize = result.Template.Length;
+                    var providerKey = result.ProviderKey;
+                    var templateFormat = result.TemplateFormat;
+                    var quality = result.Quality;
                     SetCurrentTemplate(result.Template, result.Quality);
-                    Log("Cadastro concluido. Provider: " + result.ProviderKey + ". Formato: " + result.TemplateFormat + ". Qualidade: " + result.Quality + ". Template: " + result.Template.Length + " bytes.");
-                    MessageBox.Show(this, "Digital cadastrada com sucesso. Agora salve o template ou copie o Base64 para testar persistencia.", "Cadastro", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    ClearEnrollmentTemplate(result);
+                    Log("Cadastro concluido. Provider: " + providerKey + ". Formato: " + templateFormat + ". Qualidade: " + quality + ". Template: " + templateSize + " bytes.");
+                    MessageBox.Show(this, "Digital cadastrada. O template permanece em memória durante esta sessão. Exporte para arquivo somente se necessário e após confirmar as salvaguardas.", "Cadastro", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
                 else
                 {
@@ -564,16 +535,43 @@ namespace FingerBridge.WinFormsTester
 
             using (var dialog = new SaveFileDialog())
             {
-                dialog.Title = "Salvar template biometrico";
-                dialog.Filter = "Template biometrico (*.biotpl)|*.biotpl|Template Futronic (*.ftrtpl)|*.ftrtpl|Template Nitgen (*.nitfir)|*.nitfir|Binario (*.bin)|*.bin|Todos os arquivos (*.*)|*.*";
-                dialog.FileName = SafeFileName(_userTextBox.Text) + ".biotpl";
+                dialog.Title = "Exportar template protegido";
+                dialog.Filter = "Template protegido FingerBridge (*.fbtpl)|*.fbtpl";
+                dialog.DefaultExt = "fbtpl";
+                dialog.AddExtension = true;
+                dialog.FileName = "template-teste.fbtpl";
 
                 if (dialog.ShowDialog(this) != DialogResult.OK)
                     return;
 
-                File.WriteAllBytes(dialog.FileName, _currentTemplate);
+                var confirmation = MessageBox.Show(
+                    this,
+                    "O arquivo contém dado biométrico sensível e usa DPAPI CurrentUser. Qualquer processo executado na mesma conta Windows pode descriptografá-lo; não compartilhe nem use como backup. Prossiga apenas se a exportação for necessária e autorizada. Confirma?",
+                    "Exportar template protegido",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning);
+                if (confirmation != DialogResult.Yes)
+                    return;
+
+                byte[] protectedTemplate;
+                try
+                {
+                    protectedTemplate = ProtectedData.Protect(_currentTemplate, TemplateProtectionEntropy, DataProtectionScope.CurrentUser);
+                }
+                catch (CryptographicException)
+                {
+                    MessageBox.Show(this, "O Windows não conseguiu proteger o template para esta conta. Nenhum arquivo foi exportado.", "Falha na proteção", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
+
+                var fileContents = new byte[ProtectedTemplateFileHeader.Length + protectedTemplate.Length];
+                Buffer.BlockCopy(ProtectedTemplateFileHeader, 0, fileContents, 0, ProtectedTemplateFileHeader.Length);
+                Buffer.BlockCopy(protectedTemplate, 0, fileContents, ProtectedTemplateFileHeader.Length, protectedTemplate.Length);
+                File.WriteAllBytes(dialog.FileName, fileContents);
+                Array.Clear(protectedTemplate, 0, protectedTemplate.Length);
+                Array.Clear(fileContents, 0, fileContents.Length);
                 _templatePathTextBox.Text = dialog.FileName;
-                Log("Template salvo em: " + dialog.FileName);
+                Log("Template exportado com proteção DPAPI vinculada à conta Windows atual.");
             }
         }
 
@@ -587,10 +585,54 @@ namespace FingerBridge.WinFormsTester
                 if (dialog.ShowDialog(this) != DialogResult.OK)
                     return;
 
-                var bytes = File.ReadAllBytes(dialog.FileName);
-                SetCurrentTemplate(bytes, null);
+                var fileContents = File.ReadAllBytes(dialog.FileName);
+                byte[] bytes;
+                if (HasProtectedTemplateHeader(fileContents))
+                {
+                    var protectedTemplate = new byte[fileContents.Length - ProtectedTemplateFileHeader.Length];
+                    Buffer.BlockCopy(fileContents, ProtectedTemplateFileHeader.Length, protectedTemplate, 0, protectedTemplate.Length);
+                    try
+                    {
+                        bytes = ProtectedData.Unprotect(protectedTemplate, TemplateProtectionEntropy, DataProtectionScope.CurrentUser);
+                    }
+                    catch (CryptographicException)
+                    {
+                        MessageBox.Show(this, "Este arquivo não pode ser aberto neste contexto de usuário ou está danificado.", "Falha ao carregar template protegido", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        return;
+                    }
+                    finally
+                    {
+                        Array.Clear(protectedTemplate, 0, protectedTemplate.Length);
+                        Array.Clear(fileContents, 0, fileContents.Length);
+                    }
+                }
+                else
+                {
+                    var confirmation = MessageBox.Show(
+                        this,
+                        "Este arquivo não tem proteção reconhecida pelo tester e pode conter biometria em claro. Só carregue um arquivo de teste após verificar sua origem. Confirma?",
+                        "Carregar template sem proteção",
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Warning);
+                    if (confirmation != DialogResult.Yes)
+                    {
+                        Array.Clear(fileContents, 0, fileContents.Length);
+                        return;
+                    }
+
+                    bytes = fileContents;
+                }
+
+                try
+                {
+                    SetCurrentTemplate(bytes, null);
+                }
+                finally
+                {
+                    Array.Clear(bytes, 0, bytes.Length);
+                }
                 _templatePathTextBox.Text = dialog.FileName;
-                Log("Template carregado de: " + dialog.FileName + ". Bytes: " + bytes.Length + ".");
+                Log("Template carregado do arquivo. Bytes: " + bytes.Length + ".");
             }
         }
 
@@ -607,32 +649,12 @@ namespace FingerBridge.WinFormsTester
 
         private void ClearButton_Click(object sender, EventArgs e)
         {
-            _currentTemplate = null;
-            _base64TextBox.Clear();
+            ClearCurrentTemplate();
             _templatePathTextBox.Clear();
             _qualityLabel.Text = "Qualidade: -";
             _templateSizeLabel.Text = "Template: -";
 
-            if (_fingerprintPictureBox.Image != null)
-            {
-                var old = _fingerprintPictureBox.Image;
-                _fingerprintPictureBox.Image = null;
-                old.Dispose();
-            }
-
             Log("Tela limpa.");
-        }
-
-        private void CopyBase64Button_Click(object sender, EventArgs e)
-        {
-            if (string.IsNullOrWhiteSpace(_base64TextBox.Text))
-            {
-                MessageBox.Show(this, "Nao existe Base64 para copiar.", "Copiar Base64", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
-
-            Clipboard.SetText(_base64TextBox.Text);
-            Log("Base64 copiado para a area de transferencia.");
         }
 
         private void RefreshProvidersButton_Click(object sender, EventArgs e)
@@ -659,33 +681,57 @@ namespace FingerBridge.WinFormsTester
 
         private void FingerprintService_ImageCaptured(object sender, FingerprintImageEventArgs e)
         {
-            if (InvokeRequired)
-            {
-                BeginInvoke(new EventHandler<FingerprintImageEventArgs>(FingerprintService_ImageCaptured), sender, e);
-                return;
-            }
-
-            var old = _fingerprintPictureBox.Image;
-            _fingerprintPictureBox.Image = e.Image;
-            if (old != null)
-                old.Dispose();
+            if (e != null && e.Image != null)
+                e.Image.Dispose();
         }
 
         private void SetCurrentTemplate(byte[] template, int? quality)
         {
             if (template == null)
             {
-                _currentTemplate = null;
-                _base64TextBox.Clear();
+                ClearCurrentTemplate();
                 _templateSizeLabel.Text = "Template: -";
                 return;
             }
 
+            ClearCurrentTemplate();
             _currentTemplate = new byte[template.Length];
             Buffer.BlockCopy(template, 0, _currentTemplate, 0, template.Length);
-            _base64TextBox.Text = Convert.ToBase64String(_currentTemplate);
             _templateSizeLabel.Text = "Template: " + _currentTemplate.Length + " bytes";
             _qualityLabel.Text = quality.HasValue ? "Qualidade: " + quality.Value : "Qualidade: nao informada";
+        }
+
+        private void ClearCurrentTemplate()
+        {
+            if (_currentTemplate != null)
+                Array.Clear(_currentTemplate, 0, _currentTemplate.Length);
+            _currentTemplate = null;
+        }
+
+        private static void ClearEnrollmentTemplate(FingerprintEnrollmentResult result)
+        {
+            if (result == null)
+                return;
+
+            if (result.Template != null)
+                Array.Clear(result.Template, 0, result.Template.Length);
+
+            if (result.TemplateInfo != null && result.TemplateInfo.Data != null)
+                Array.Clear(result.TemplateInfo.Data, 0, result.TemplateInfo.Data.Length);
+        }
+
+        private static bool HasProtectedTemplateHeader(byte[] fileContents)
+        {
+            if (fileContents == null || fileContents.Length <= ProtectedTemplateFileHeader.Length)
+                return false;
+
+            for (int i = 0; i < ProtectedTemplateFileHeader.Length; i++)
+            {
+                if (fileContents[i] != ProtectedTemplateFileHeader[i])
+                    return false;
+            }
+
+            return true;
         }
 
         private void SetBusy(bool busy)
@@ -739,29 +785,5 @@ namespace FingerBridge.WinFormsTester
             _logTextBox.AppendText(line);
         }
 
-        private static string SafeFileName(string value)
-        {
-            if (string.IsNullOrWhiteSpace(value))
-                return "template";
-
-            var builder = new StringBuilder(value.Length);
-            var invalid = Path.GetInvalidFileNameChars();
-            foreach (var ch in value)
-            {
-                bool isInvalid = false;
-                for (int i = 0; i < invalid.Length; i++)
-                {
-                    if (invalid[i] == ch)
-                    {
-                        isInvalid = true;
-                        break;
-                    }
-                }
-
-                builder.Append(isInvalid ? '_' : ch);
-            }
-
-            return builder.ToString();
-        }
     }
 }
