@@ -125,6 +125,16 @@ using (var service = registry.Create(options.ProviderKey, options, Synchronizati
 5. Selecione o provider `Mock`.
 6. Teste cadastrar, salvar template, carregar template e validar.
 
+## Testes automatizados
+
+Com o SDK do .NET 10 instalado, execute a partir da pasta `Main`:
+
+```powershell
+dotnet test .\tests\FingerBridge.Tests\FingerBridge.Tests.csproj
+```
+
+Os testes compilam o mesmo arquivo de controle usado pelo provider e cobrem o bloqueio concorrente e o estado de cancelamento sem exigir o SDK ou o leitor Nitgen.
+
 ## Futronic FS80H
 
 Copie as DLLs oficiais do SDK Futronic para:
