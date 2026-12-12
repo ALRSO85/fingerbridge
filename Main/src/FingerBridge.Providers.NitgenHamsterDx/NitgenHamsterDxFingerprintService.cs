@@ -9,14 +9,12 @@ namespace FingerBridge.Providers.NitgenHamsterDx
 {
     public sealed class NitgenHamsterDxFingerprintService : IFingerprintService
     {
-        private readonly object _sync = new object();
+        private readonly BiometricOperationGate _operationGate = new BiometricOperationGate();
         private readonly FingerprintServiceOptions _options;
         private readonly SynchronizationContext _callbackContext;
         private NBioAPI _api;
         private bool _disposed;
-        private bool _operationRunning;
         private bool _deviceOpen;
-        private bool _cancelRequested;
 
         public NitgenHamsterDxFingerprintService(FingerprintServiceOptions options, SynchronizationContext callbackContext)
         {
@@ -32,21 +30,15 @@ namespace FingerBridge.Providers.NitgenHamsterDx
             ThrowIfDisposed();
             EnsureIdle();
 
-            return Task.Factory.StartNew(delegate
+            return StartOperation(delegate
             {
-                lock (_sync)
-                {
-                    _operationRunning = true;
-                    _cancelRequested = false;
-                }
-
                 try
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
+                    ThrowIfCancellationRequested(cancellationToken);
                     RaiseStatus("Abrindo dispositivo Nitgen Hamster DX.");
                     OpenDevice();
 
-                    cancellationToken.ThrowIfCancellationRequested();
+                    ThrowIfCancellationRequested(cancellationToken);
                     RaiseStatus("Siga a janela do SDK Nitgen para cadastrar a digital.");
 
                     NBioAPI.Type.HFIR newFir;
@@ -78,38 +70,23 @@ namespace FingerBridge.Providers.NitgenHamsterDx
                 {
                     return FingerprintEnrollmentResult.Fail(-1, ex.Message);
                 }
-                finally
-                {
-                    CloseDevice();
-                    lock (_sync)
-                    {
-                        _operationRunning = false;
-                    }
-                }
-            }, cancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            });
         }
 
         public Task<FingerprintVerificationResult> VerifyAsync(byte[] storedTemplate, CancellationToken cancellationToken)
         {
             ThrowIfDisposed();
-            EnsureIdle();
-
             if (storedTemplate == null || storedTemplate.Length == 0)
                 throw new ArgumentException("Template armazenado nao informado.", "storedTemplate");
 
             var storedText = Encoding.UTF8.GetString(storedTemplate);
+            EnsureIdle();
 
-            return Task.Factory.StartNew(delegate
+            return StartOperation(delegate
             {
-                lock (_sync)
-                {
-                    _operationRunning = true;
-                    _cancelRequested = false;
-                }
-
                 try
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
+                    ThrowIfCancellationRequested(cancellationToken);
                     RaiseStatus("Abrindo dispositivo Nitgen Hamster DX.");
                     OpenDevice();
 
@@ -138,23 +115,36 @@ namespace FingerBridge.Providers.NitgenHamsterDx
                 {
                     return FingerprintVerificationResult.Fail(-1, ex.Message);
                 }
-                finally
+            });
+        }
+
+        private Task<TResult> StartOperation<TResult>(Func<TResult> operation)
+        {
+            try
+            {
+                return Task.Factory.StartNew(delegate
                 {
-                    CloseDevice();
-                    lock (_sync)
+                    try
                     {
-                        _operationRunning = false;
+                        return operation();
                     }
-                }
-            }, cancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+                    finally
+                    {
+                        CloseDevice();
+                        _operationGate.Exit();
+                    }
+                }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            }
+            catch
+            {
+                _operationGate.Exit();
+                throw;
+            }
         }
 
         public void Cancel()
         {
-            lock (_sync)
-            {
-                _cancelRequested = true;
-            }
+            _operationGate.RequestCancellation();
 
             try
             {
@@ -232,19 +222,19 @@ namespace FingerBridge.Providers.NitgenHamsterDx
 
         private bool WasCancelled(CancellationToken cancellationToken)
         {
-            lock (_sync)
-            {
-                return _cancelRequested || cancellationToken.IsCancellationRequested;
-            }
+            return _operationGate.IsCancellationRequested(cancellationToken);
         }
 
         private void EnsureIdle()
         {
-            lock (_sync)
-            {
-                if (_operationRunning)
-                    throw new InvalidOperationException("Ja existe uma operacao biometrica em andamento.");
-            }
+            if (!_operationGate.TryEnter())
+                throw new InvalidOperationException("Ja existe uma operacao biometrica em andamento.");
+        }
+
+        private void ThrowIfCancellationRequested(CancellationToken cancellationToken)
+        {
+            if (WasCancelled(cancellationToken))
+                throw new OperationCanceledException(cancellationToken);
         }
 
         private void ThrowIfDisposed()

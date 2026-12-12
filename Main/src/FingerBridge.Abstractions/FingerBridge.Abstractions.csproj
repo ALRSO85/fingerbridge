@@ -34,6 +34,7 @@
     <Reference Include="System.Drawing" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="BiometricOperationGate.cs" />
     <Compile Include="BiometricProviderRegistry.cs" />
     <Compile Include="FingerprintDeviceType.cs" />
     <Compile Include="IBiometricServiceFactory.cs" />

@@ -12,6 +12,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FingerBridge.Providers.Nitg
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FingerBridge.WinFormsTester", "src\FingerBridge.WinFormsTester\FingerBridge.WinFormsTester.csproj", "{B6428A4A-0C0A-42ED-A93E-06B89AF3A9CC}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FingerBridge.Tests", "tests\FingerBridge.Tests\FingerBridge.Tests.csproj", "{1F1AC545-E28E-46B3-B0DC-CC85BB44A727}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -38,9 +42,16 @@ Global
 		{B6428A4A-0C0A-42ED-A93E-06B89AF3A9CC}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{B6428A4A-0C0A-42ED-A93E-06B89AF3A9CC}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{B6428A4A-0C0A-42ED-A93E-06B89AF3A9CC}.Release|Any CPU.Build.0 = Release|Any CPU
+		{1F1AC545-E28E-46B3-B0DC-CC85BB44A727}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{1F1AC545-E28E-46B3-B0DC-CC85BB44A727}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{1F1AC545-E28E-46B3-B0DC-CC85BB44A727}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{1F1AC545-E28E-46B3-B0DC-CC85BB44A727}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{1F1AC545-E28E-46B3-B0DC-CC85BB44A727} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {B4154AA3-7896-4907-AADB-91F3F23FBD2C}
